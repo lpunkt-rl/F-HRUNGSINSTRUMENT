@@ -8,7 +8,7 @@ export function Kontakte() {
     <>
       <PageHead
         title="Kontakte"
-        subtitle="Funktionsadressen und Zuständigkeiten für die Umsetzung der Strategie."
+        subtitle="Demo-Funktionsadressen und Zuständigkeiten für die Umsetzung der Strategie."
       />
 
       <div className="contact-grid">
@@ -54,7 +54,8 @@ export function Kontakte() {
       <p className="page-note">
         Die Zuständigkeiten folgen der Organisationsstruktur. Für Projektanträge
         ist jeweils das federführende Ressort zuständig; strategische Entscheide
-        liegen beim Vorstand.
+        liegen beim Vorstand. Alle Funktionsadressen sind Demo-Werte auf
+        example.org und keine echten Kontaktangaben.
       </p>
     </>
   );

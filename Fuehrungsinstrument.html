@@ -4955,7 +4955,7 @@ function renderEntscheide() {
 /* Kontakte ----------------------------------------------------------------- */
 function renderKontakte() {
   return `
-  ${pageHead("Kontakte", "Funktionsadressen und Zuständigkeiten für die Umsetzung der Strategie.")}
+  ${pageHead("Kontakte", "Demo-Funktionsadressen und Zuständigkeiten für die Umsetzung der Strategie.")}
   <div class="contact-grid">${CONTACTS.map(
     (contact) => `<section class="card contact-card">
       <div class="contact-head"><span class="contact-avatar">${contact.role.slice(0, 1)}</span><div><h2>${contact.role}</h2>${badge(contact.unit, "neutral")}</div></div>
@@ -4968,7 +4968,7 @@ function renderKontakte() {
         .join("")}</div>
     </section>`,
   ).join("")}</div>
-  <p class="page-note">Die Zuständigkeiten folgen der Organisationsstruktur. Für Projektanträge ist jeweils das federführende Ressort zuständig; strategische Entscheide liegen beim Vorstand. Die Funktionsadressen sind Beispieldaten für diese Demo.</p>
+  <p class="page-note">Die Zuständigkeiten folgen der Organisationsstruktur. Für Projektanträge ist jeweils das federführende Ressort zuständig; strategische Entscheide liegen beim Vorstand. Alle Funktionsadressen sind Demo-Werte auf example.org und keine echten Kontaktangaben.</p>
   `;
 }
 

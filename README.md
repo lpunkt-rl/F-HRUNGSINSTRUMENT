@@ -10,7 +10,8 @@ keine Internetverbindung; alle Schriften und Bilder sind in der Datei eingebette
 
 Bewertungen, Gewichte und Entscheide werden im `localStorage` des Browsers gespeichert.
 Die HTML-Datei selbst enthält nur die Demo-Ausgangsdaten. «Demo zurücksetzen» in der
-Fusszeile stellt diesen Stand wieder her.
+Fusszeile stellt diesen Stand wieder her. Alle Kontaktadressen sind Demo-Werte auf
+`example.org` und keine echten Angaben.
 
 ## Weiterarbeiten
 
@@ -38,6 +39,13 @@ node _standalone/test-dom.cjs
 
 Geist Sans / Geist Mono (Vercel), eingebettet als WOFF2, SIL Open Font License 1.1.
 Die Lizenz liegt in `_standalone/fonts/OFL.txt` und zusätzlich im Dokument selbst.
+
+## Build und Tests
+
+GitHub Actions baut bei jedem Push `Fuehrungsinstrument.html` neu und führt die
+jsdom-Tests aus. Der Workflow liegt in `.github/workflows/build.yml`; er prüft
+auch, ob die committete HTML-Datei zum Build passt und keine echten
+Kontaktadressen enthält.
 
 ## React-Fassung
 

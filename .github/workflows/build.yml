@@ -1,0 +1,45 @@
+name: Build und Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: HTML bauen
+        run: python _standalone/build.py
+
+      - name: Build-Artefakt ist aktuell
+        run: git diff --exit-code -- Fuehrungsinstrument.html
+
+      - name: Testabhängigkeit installieren
+        run: npm install --prefix .ci --no-save --package-lock=false jsdom@29
+
+      - name: Tests ausführen
+        run: JSDOM_PATH="$PWD/.ci/node_modules/jsdom" node _standalone/test-dom.cjs
+
+      - name: Keine echten Kontaktdaten
+        run: |
+          DOMAIN="stadtmusik""-winterthur.ch"
+          if git grep -n -I "$DOMAIN" -- . ; then
+            echo "::error::Echte Kontaktadresse im Repo gefunden."
+            exit 1
+          fi

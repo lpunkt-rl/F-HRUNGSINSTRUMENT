@@ -22,6 +22,12 @@ function ok(condition, message) {
   }
 }
 
+const OLD_CONTACT_DOMAIN = ["stadtmusik", "winterthur.ch"].join("-");
+ok(!html.includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in der HTML-Datei");
+ok(html.includes("@example.org"), "Demo-Kontaktadressen in der HTML-Datei");
+ok(!fs.readFileSync("_standalone/data.js", "utf8").includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in data.js");
+ok(!fs.readFileSync("src/data/seed.ts", "utf8").includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in seed.ts");
+
 function makeDom(seed) {
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => {
@@ -208,6 +214,15 @@ function helpers(window) {
   await go("#/kontakte");
   ok(text(".page-title") === "Kontakte", "Kontakte werden gerendert");
   ok(count(".contact-card") === 6, "sechs Kontaktkarten");
+  const contactMails = [...doc.querySelectorAll(".contact-mail")];
+  ok(
+    contactMails.length === 6 &&
+      contactMails.every((link) => {
+        const href = link.getAttribute("href") || "";
+        return href.startsWith("mailto:") && href.includes("@example.org");
+      }),
+    "Kontaktkarten zeigen nur Demo-Adressen",
+  );
 
   await go("#/organisation");
   ok(text(".page-title") === "Organisation", "Organisation wird gerendert");
