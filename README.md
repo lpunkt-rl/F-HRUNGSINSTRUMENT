@@ -47,6 +47,9 @@ Die Quellen liegen in `_standalone/`:
 - `package.json` enthält nur noch `jsdom` als Testabhängigkeit; es gibt nur
   diese eine Standalone-Fassung
 
+Die priorisierten nächsten Schritte und offenen Entscheidungspunkte stehen in
+[`ROADMAP.md`](ROADMAP.md).
+
 Bauen und testen:
 
 ```bash
