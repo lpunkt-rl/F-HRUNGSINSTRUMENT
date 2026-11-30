@@ -2,7 +2,7 @@
 
 Stand: 30. November 2026 · Basis: Version 1.1
 
-Status: Vorschlag. Keiner der Schritte ist umgesetzt.
+Status: Die UI-Anpassungen sind umgesetzt und auf `main` committet. Die folgenden neun Ausbauschritte sind ein Vorschlag; keiner davon ist umgesetzt.
 
 ## Ausgangslage
 
@@ -121,6 +121,6 @@ Vier Lücken bleiben:
 
 ## Reihenfolge
 
-- **Schritt 0 (Repo-Hygiene):** die sechs uncommitteten Änderungen nach einem letzten `npm run check` committen.
+- **Ausgangspunkt:** Arbeitsbaum clean; die UI-Anpassungen sind auf `main` committet. Die Etappen beginnen mit Rang 1.
 - **Etappe A:** Rang 1, 2, 3. **Etappe B:** Rang 4, 5, 6 Stufe 1, 7. **Etappe C:** Rang 6 Stufe 2, 8, 9.
 - **Wenn nur ein Schritt:** Rang 1. **Wenn ein sichtbarer neuer Nutzen:** Rang 2.
