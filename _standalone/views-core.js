@@ -250,7 +250,7 @@ function renderDashboard() {
               .flatMap((goal) =>
                 goal.criteria.map(
                   (criterion) => `<tr>
-                    <td><i class="inline-dot tone-${goal.pillar}"></i>${criterion.name}</td>
+                    <td><span class="criterion-label"><i class="inline-dot tone-${goal.pillar}"></i><span>${criterion.name}</span></span></td>
                     <td>${criterion.weight === null ? '<span class="open-flag">offen</span>' : pct(criterion.weight)}</td>
                     <td><strong>${featured.scores[criterion.id] ?? "–"}</strong></td>
                   </tr>`,

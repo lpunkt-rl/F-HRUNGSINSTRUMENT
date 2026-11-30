@@ -1,5 +1,7 @@
 /* Bewertung, Entscheide, weitere Seiten, Routing und Ereignisse. */
 
+const collapsedCriterionBlocks = new Set();
+
 function renderBewertung(projectId) {
   const project = isKnownProject(projectId) ? PROJECT_BY_ID[projectId] : null;
   if (!project) return renderBewertungPicker(Boolean(projectId));
@@ -182,14 +184,16 @@ function renderCriteriaCard(project, assessment, goals, evaluation) {
             .map((goal) => {
               const info = goalWeightInfo(goal);
               const score = info.invalid ? null : goalScore(goal, assessment.scores);
-              return `<div class="criterion-block tone-${goal.pillar}">
-                <div class="criterion-head">
-                  <div><span class="criterion-id">${goal.id}</span><h3>${goal.title}</h3></div>
-                  <div class="criterion-head-meta">
+              const collapsed = collapsedCriterionBlocks.has(`${project.id}:${goal.id}`);
+              return `<details class="criterion-block tone-${goal.pillar}" data-project="${project.id}" data-goal="${goal.id}"${collapsed ? "" : " open"}>
+                <summary class="criterion-head">
+                  <span class="criterion-heading"><span class="criterion-id">${goal.id}</span><span class="criterion-title-text" role="heading" aria-level="3">${goal.title}</span></span>
+                  <span class="criterion-head-meta">
                     ${info.invalid ? badge("Gewichtung ungültig", "red") : info.provisional ? badge("Gewichtung offen", "amber") : ""}
                     <span class="criterion-score" data-goal-score="${goal.id}">${score === null ? "–" : `${n1(score)}<small>/ 5.0</small>`}</span>
-                  </div>
-                </div>
+                  </span>
+                  <span class="criterion-chevron" aria-hidden="true">${icon("chevronDown", 18)}</span>
+                </summary>
                 <div class="criterion-list">${goal.criteria
                   .map(
                     (criterion) => `<div class="criterion-row">
@@ -209,7 +213,7 @@ function renderCriteriaCard(project, assessment, goals, evaluation) {
                     </div>`,
                   )
                   .join("")}</div>
-              </div>`;
+              </details>`;
             })
             .join("")}</div>`
     }
@@ -855,6 +859,7 @@ function onClick(event) {
         state = seedState();
         save();
         ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
+        collapsedCriterionBlocks.clear();
         render();
       }
       return;
@@ -932,6 +937,14 @@ function onSubmit(event) {
     closeDecisionDialog();
     render();
   }
+}
+
+function onCriterionToggle(event) {
+  const block = event.target;
+  if (!block || !block.matches || !block.matches(".criterion-block")) return;
+  const key = `${block.dataset.project}:${block.dataset.goal}`;
+  if (block.open) collapsedCriterionBlocks.delete(key);
+  else collapsedCriterionBlocks.add(key);
 }
 
 function hideSearchResults() {
@@ -1021,6 +1034,7 @@ function init() {
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
   document.addEventListener("submit", onSubmit);
+  document.addEventListener("toggle", onCriterionToggle, true);
   window.addEventListener("hashchange", onHashChange);
   window.addEventListener("resize", () => {
     if (window.innerWidth > 1020 && ui.menuOpen) closeMenu();

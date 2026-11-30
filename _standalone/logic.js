@@ -930,6 +930,7 @@ const ICONS = {
   arrowLeft: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   chevronRight: '<path d="m9 6 6 6-6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
   rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',

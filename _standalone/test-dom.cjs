@@ -159,6 +159,8 @@ function helpers(window) {
   ok(text(".page-subtitle").includes("Neue Sommeruniform"), "Projektname im Kopf");
   ok(count(".goal-option input:checked") === 4, "vier Ziele vorausgewählt");
   ok(count(".criterion-block") === 4, "vier Kriterienblöcke");
+  ok(count("details.criterion-block") === 4, "vier aufklappbare Kriterienblöcke");
+  ok([...doc.querySelectorAll("details.criterion-block")].every((block) => block.open), "Kriterienblöcke starten offen");
   ok(count(".criterion-row") === 16, "16 Kriterienzeilen");
   ok(count("input[data-score]") === 96, "sechs Skalenstufen je Kriterium");
   ok(text("#eval-summary .eval-total strong") === "3.7", "Gesamtscore 3.7");
@@ -167,12 +169,21 @@ function helpers(window) {
   ok(count(".stepper-step") === 7, "sieben Schritte im Stepper");
   ok(doc.title === "Projektbewertung · Führungsinstrument Stadtmusik Winterthur", "Dokumenttitel im Evaluator");
 
+  const firstBlock = doc.querySelector("details.criterion-block");
+  firstBlock.open = false;
+  firstBlock.dispatchEvent(new window.Event("toggle"));
+  const secondBlock = doc.querySelector('details.criterion-block[data-goal="ST-Z-KUL-04"]');
+  secondBlock.open = false;
+  secondBlock.dispatchEvent(new window.Event("toggle"));
+  ok(!firstBlock.open && !secondBlock.open, "zwei Zielblöcke lassen sich unabhängig zuklappen");
+
   const radio = doc.querySelector('input[data-criterion="ST-Z-KUL-01-1"][value="3"]');
   radio.checked = true;
   radio.dispatchEvent(new window.Event("change", { bubbles: true }));
   await wait(40);
   ok(text("#eval-summary .eval-total strong") === "3.6", "Score aktualisiert sich nach Bewertung");
   ok(text('[data-goal-score="ST-Z-KUL-01"]').startsWith("3.6"), "Zielscore aktualisiert sich");
+  ok(!doc.querySelector("details.criterion-block").open, "Zuklappzustand bleibt bei der Bewertung erhalten");
 
   const toggle = doc.querySelector('input[data-goal-toggle][data-goal="ST-Z-SOZ-01"]');
   toggle.checked = false;
@@ -180,6 +191,13 @@ function helpers(window) {
   await wait(50);
   ok(count(".criterion-block") === 3, "Zielabwahl reduziert Kriterienblöcke");
   ok(count(".goal-option input:checked") === 3, "Zielabwahl bleibt markiert");
+  const rerenderedFirst = doc.querySelector('details.criterion-block[data-goal="ST-Z-KUL-01"]');
+  const rerenderedSecond = doc.querySelector('details.criterion-block[data-goal="ST-Z-KUL-04"]');
+  ok(rerenderedFirst && rerenderedFirst !== firstBlock, "Zielabwahl rendert den Bewertungsbereich neu");
+  ok(!rerenderedFirst.open && !rerenderedSecond.open, "beide Zuklappzustände bleiben nach Vollrender erhalten");
+  rerenderedFirst.open = true;
+  rerenderedFirst.dispatchEvent(new window.Event("toggle"));
+  ok(rerenderedFirst.open && !rerenderedSecond.open, "Zielblöcke lassen sich unabhängig wieder öffnen");
 
   await go("#/bewertung/PR-2026-14");
   ok(count(".criterion-block") === 0, "unbewertetes Projekt startet ohne Ziele");
