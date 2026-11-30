@@ -105,6 +105,13 @@ Vier Lücken bleiben:
 
 **Fertig, wenn:** Zwei Sicherungen ohne stillen Datenverlust zusammengeführt werden können und jede Abweichung eine sichtbare Entscheidung verlangt.
 
+## Technische Schulden (aus den Code-Reviews)
+
+- **View-State:** `collapsedCriterionBlocks` liegt als modulweites `Set` in `views-app.js`, während `ui` den übrigen View-State hält. Nach `ui` verschieben; dann räumt der bestehende Reset mit auf.
+- **View-Grösse:** `views-app.js` (1'070 Zeilen) und `views-core.js` (689 Zeilen) sind gross. Bei weiterem Ausbau nach Seitengruppen oder gemeinsamen Partials teilen.
+- **Typografie:** Viele einzelne `font-size`-Werte (12–38.5 px) ohne Tokens. Eine Skala (`--text-xs` … `--text-3xl`) würde spätere Anpassungen bündeln.
+- **Suchfeld:** Bei 1181 px wird der Platzhalter abgeschnitten («Ziele oder Projekte suche»). Platzhalter kürzen oder `.search` verbreitern.
+
 ## Kleinere Hebel
 
 - **Suche ausweiten** auf Entscheide, Dokumente, Kontakte und Kriterien; Treffer gruppieren. ⌘K ist vorhanden.
