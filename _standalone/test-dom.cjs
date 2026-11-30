@@ -499,13 +499,80 @@ function helpers(window) {
   damaged.state.assessments = null;
   ok(!dom8.window.parseBackup(JSON.stringify(damaged)).ok, "Beschädigter Datenstand wird abgelehnt");
 
+  const invalidDate = JSON.parse(JSON.stringify(backup));
+  invalidDate.state.decisions[0].date = "not-a-date";
+  ok(!dom8.window.parseBackup(JSON.stringify(invalidDate)).ok, "Ungültiges Datum wird abgelehnt");
+  const invalidScore = JSON.parse(JSON.stringify(backup));
+  invalidScore.state.assessments["PR-2026-01"].scores["ST-Z-KUL-01-1"] = 9;
+  ok(!dom8.window.parseBackup(JSON.stringify(invalidScore)).ok, "Score ausserhalb 0–5 wird abgelehnt");
+  const invalidWeight = JSON.parse(JSON.stringify(backup));
+  invalidWeight.state.weights["ST-Z-KUL-01-1"] = 999;
+  ok(!dom8.window.parseBackup(JSON.stringify(invalidWeight)).ok, "Gewicht ausserhalb 0–100 wird abgelehnt");
+  const invalidStatus = JSON.parse(JSON.stringify(backup));
+  invalidStatus.state.assessments["PR-2026-01"].status = "<img src=x>";
+  ok(!dom8.window.parseBackup(JSON.stringify(invalidStatus)).ok, "Unbekannter Status wird abgelehnt");
+  const invalidTendency = JSON.parse(JSON.stringify(backup));
+  invalidTendency.state.decisions[0].tendency = "Hack";
+  ok(!dom8.window.parseBackup(JSON.stringify(invalidTendency)).ok, "Unbekannte Tendenz wird abgelehnt");
+  const unknownProject = JSON.parse(JSON.stringify(backup));
+  unknownProject.state.decisions[0].projectId = "PR-9999-99";
+  ok(!dom8.window.parseBackup(JSON.stringify(unknownProject)).ok, "Unbekanntes Projekt wird abgelehnt");
+  const inheritedGoal = JSON.parse(JSON.stringify(backup));
+  inheritedGoal.state.decisions[0].goals[0] = "constructor";
+  ok(!dom8.window.parseBackup(JSON.stringify(inheritedGoal)).ok, "Geerbter Zielschlüssel wird abgelehnt");
+  const inheritedProject = JSON.parse(JSON.stringify(backup));
+  inheritedProject.state.assessments["PR-2026-01"].projectId = "constructor";
+  ok(!dom8.window.parseBackup(JSON.stringify(inheritedProject)).ok, "Geerbter Projektschlüssel wird abgelehnt");
+  const inheritedAssessmentGoal = JSON.parse(JSON.stringify(backup));
+  inheritedAssessmentGoal.state.assessments["PR-2026-01"].goals[0] = "constructor";
+  ok(!dom8.window.parseBackup(JSON.stringify(inheritedAssessmentGoal)).ok, "Geerbter Zielschlüssel in Bewertungen wird abgelehnt");
+  const extraAssessment = JSON.parse(JSON.stringify(backup));
+  extraAssessment.state.assessments.EVIL = JSON.parse(JSON.stringify(extraAssessment.state.assessments["PR-2026-01"]));
+  ok(!dom8.window.parseBackup(JSON.stringify(extraAssessment)).ok, "Bewertung unter unbekanntem Projektschlüssel wird abgelehnt");
+  const mismatchedAssessment = JSON.parse(JSON.stringify(backup));
+  mismatchedAssessment.state.assessments["PR-2026-02"] = JSON.parse(JSON.stringify(mismatchedAssessment.state.assessments["PR-2026-01"]));
+  ok(!dom8.window.parseBackup(JSON.stringify(mismatchedAssessment)).ok, "Bewertung mit fremdem Projektschlüssel wird abgelehnt");
+
+  await eighth.go("#/bewertung/constructor");
+  ok(eighth.text("#view").includes("Projektbewertung"), "Unbekanntes Projekt in der Route wird abgefangen");
+  await eighth.go("#/ziel/constructor");
+  ok(eighth.text("#view").includes("Ziel nicht gefunden"), "Unbekanntes Ziel in der Route wird abgefangen");
+
+  const storedBad = JSON.parse(JSON.stringify(backup.state));
+  storedBad.decisions[0].date = "not-a-date";
+  const domBadState = makeDom(JSON.stringify(storedBad));
+  const badStateHelpers = helpers(domBadState.window);
+  await badStateHelpers.go("#/entscheide");
+  ok(badStateHelpers.count(".decision-card") === 4, "Ungültiger Speicherstand wird verworfen");
+  ok(badStateHelpers.text("#view").includes("Gespeicherter Stand nicht geladen"), "Ungültiger Speicherstand wird gemeldet");
+
   const imported = JSON.parse(JSON.stringify(backup));
   imported.state.assessments["PR-2026-01"].status = "Entschieden";
+  imported.state.decisions[0].projectTitle = '<img src=x onerror="window.__importedXss=1">';
+  imported.state.decisions[0].by = '<img src=x2 onerror="window.__importedXss=2">';
+  dom8.window.confirm = () => false;
+  const beforeCancel = dom8.window.localStorage.getItem("smw-fi-html-v1");
+  const cancelled = dom8.window.importBackup(JSON.stringify(imported));
+  ok(!cancelled.ok && dom8.window.localStorage.getItem("smw-fi-html-v1") === beforeCancel, "Import lässt sich abbrechen");
+  dom8.window.confirm = () => true;
+  const getElementById = dom8.window.document.getElementById;
+  dom8.window.document.getElementById = () => {
+    throw new Error("Testfehler beim Rendern");
+  };
+  const failedImport = dom8.window.importBackup(JSON.stringify(imported));
+  dom8.window.document.getElementById = getElementById;
+  ok(!failedImport.ok, "Fehler beim Rendern wird abgefangen");
+  const afterFailure = JSON.parse(dom8.window.localStorage.getItem("smw-fi-html-v1"));
+  ok(afterFailure && afterFailure.decisions.every((decision) => !decision.projectTitle.includes("<img")), "Fehler beim Rendern rollt den Stand zurück");
+
   const importResult = dom8.window.importBackup(JSON.stringify(imported));
   ok(importResult.ok, "Gültige Sicherung wird importiert");
   ok(eighth.text(".success-banner").includes("Daten importiert"), "Import wird sichtbar bestätigt");
   const importedStored = JSON.parse(dom8.window.localStorage.getItem("smw-fi-html-v1"));
   ok(importedStored.assessments["PR-2026-01"].status === "Entschieden", "Import ersetzt und speichert den Stand");
+  await eighth.go("#/entscheide");
+  const injectedCard = [...eighth.doc.querySelectorAll(".decision-card")].find((card) => card.textContent.includes("<img src=x"));
+  ok(Boolean(injectedCard) && !injectedCard.querySelector("img"), "Importierte Felder werden escaped");
 
   if (errors.length > 0) {
     console.error("\nSeitenfehler:");

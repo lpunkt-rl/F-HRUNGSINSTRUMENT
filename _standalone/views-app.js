@@ -1,7 +1,7 @@
 /* Bewertung, Entscheide, weitere Seiten, Routing und Ereignisse. */
 
 function renderBewertung(projectId) {
-  const project = projectId ? PROJECT_BY_ID[projectId] : null;
+  const project = isKnownProject(projectId) ? PROJECT_BY_ID[projectId] : null;
   if (!project) return renderBewertungPicker(Boolean(projectId));
   return renderEvaluator(project);
 }
@@ -52,7 +52,7 @@ function renderBewertungPicker(notFound) {
             : evaluation.invalidWeights
               ? badge("Gewichtung prüfen", "red")
               : evaluation.total !== null
-                ? `<strong>${n1(evaluation.total)}</strong><span>/ 5.0</span>${badge(state.assessments[project.id].status, state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}`
+                ? `<strong>${n1(evaluation.total)}</strong><span>/ 5.0</span>${badge(esc(state.assessments[project.id].status), state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}`
                 : '<span class="hint">Noch nicht bewertet</span>'
         }</span>
         <span class="picker-arrow">${icon("chevronRight", 15)}</span>
@@ -258,7 +258,7 @@ function summaryInner(projectId, assessment, goals, evaluation) {
   return `
     <div class="card-head">
       <div><h2 class="card-title">Auswertung</h2></div>
-      ${badge(assessment.status, assessment.status === "Entschieden" ? "green" : "neutral")}
+      ${badge(esc(assessment.status), assessment.status === "Entschieden" ? "green" : "neutral")}
     </div>
     ${pillarScores(evaluation)}
     <div class="eval-total"><span>Gesamtbewertung</span><div><strong>${evaluation.total === null ? "–" : n1(evaluation.total)}</strong><span>/ 5.0</span></div></div>
@@ -279,6 +279,7 @@ function summaryInner(projectId, assessment, goals, evaluation) {
 }
 
 function openDecisionDialog(projectId) {
+  if (!isKnownProject(projectId)) return;
   const { assessment, evaluation } = assessmentFor(projectId);
   const dialog = document.getElementById("decision-dialog");
   const form = document.getElementById("decision-form");
@@ -380,12 +381,38 @@ function downloadBackup() {
 function importBackup(text) {
   const result = parseBackup(text);
   if (!result.ok) return result;
+  if (typeof window.confirm === "function") {
+    const confirmed = window.confirm(
+      "Der Import ersetzt alle aktuellen Bewertungen, Gewichte und Entscheide. Fortfahren?",
+    );
+    if (!confirmed) return { ok: false, error: "Import abgebrochen." };
+  }
+
+  const previous = state;
+  const previousRecovery = storageRecovery;
+  storageRecovery = false;
   state = result.state;
-  save();
   const message = `Daten importiert: ${Object.keys(state.assessments).length} Bewertungen, ${state.decisions.length} Entscheide.`;
   ui.notice = message;
+  try {
+    render();
+  } catch (error) {
+    state = previous;
+    storageRecovery = previousRecovery;
+    ui.notice = null;
+    save();
+    try {
+      render();
+    } catch (restoreError) {
+      /* Der vorherige Stand ist bereits wiederhergestellt. */
+    }
+    return {
+      ok: false,
+      error: "Der importierte Stand konnte nicht dargestellt werden. Der bisherige Stand bleibt erhalten.",
+    };
+  }
+  save();
   closeDataDialog();
-  render();
   return { ok: true, message };
 }
 
@@ -435,8 +462,8 @@ function renderEntscheide() {
             );
             const archivedGoals = snapshotGoalScores(decision);
             return `<article class="card decision-card">
-              <div class="decision-head"><span class="decision-date">${dateLong(decision.date)} · archiviert</span>${badge(decision.id, "neutral")}</div>
-              <div class="decision-title"><h2>${decision.projectTitle}</h2><span class="decision-score">${n1(decision.score)}<small>/ 5.0</small></span></div>
+              <div class="decision-head"><span class="decision-date">${dateLong(decision.date)} · archiviert</span>${badge(esc(decision.id), "neutral")}</div>
+              <div class="decision-title"><h2>${esc(decision.projectTitle)}</h2><span class="decision-score">${n1(decision.score)}<small>/ 5.0</small></span></div>
               <div class="decision-badges">${tendencyBadge(decision.tendency)}${decision.provisional ? badge("Gewichtung provisorisch", "amber") : ""}${drift.stale ? badge("Bewertung abweichend", "amber") : ""}</div>
               <p class="decision-rationale">${esc(decision.rationale)}</p>
               <div class="decision-pillars">${PILLAR_ORDER.filter((pillar) => decision.pillars[pillar] !== undefined && decision.pillars[pillar] !== null)
@@ -449,7 +476,7 @@ function renderEntscheide() {
                   (goal) => `<li><span class="mono">${goal.id}</span><span>${goal.title}</span><strong>${goal.score === null ? "–" : n2(goal.score)}</strong></li>`,
                 )
                 .join("")}</ul><p class="hint">Berechnet aus den beim Entscheid gespeicherten Bewertungen und Gewichten; Werte auf zwei Dezimalstellen gerundet.</p></details>` : ""}
-              <div class="decision-foot"><span>${decision.goals ? `${decision.goals.length} Ziele · ` : ""}Dokumentiert durch ${decision.by}</span><a href="#/bewertung/${decision.projectId}" title="Öffnet die aktuelle Bewertung, nicht den archivierten Stand">Aktuelle Bewertung ${icon("arrowRight", 12)}</a></div>
+              <div class="decision-foot"><span>${decision.goals ? `${decision.goals.length} Ziele · ` : ""}Dokumentiert durch ${esc(decision.by)}</span><a href="#/bewertung/${esc(decision.projectId)}" title="Öffnet die aktuelle Bewertung, nicht den archivierten Stand">Aktuelle Bewertung ${icon("arrowRight", 12)}</a></div>
             </article>`;
           })
           .join("")}</div>`
@@ -676,13 +703,16 @@ function render() {
   const focus =
     sameRoute && active && view.contains(active) ? focusDescriptor(active) : null;
   updateChrome(route);
+  const recoveryWarning = storageRecovery
+    ? `<div class="callout storage-warning">${icon("info", 18)}<div><strong>Gespeicherter Stand nicht geladen</strong><p>Der lokale Stand war ungültig oder beschädigt. Die App zeigt den Ausgangszustand. Importiere eine Sicherung, um deine Daten wiederherzustellen.</p></div></div>`
+    : "";
   const storageWarning = storageAvailable
     ? ""
     : `<div class="callout storage-warning">${icon("info", 18)}<div><strong>Lokales Speichern ist blockiert</strong><p>Der Browser erlaubt keinen Zugriff auf den lokalen Speicher. Änderungen bleiben nur in dieser Sitzung erhalten und gehen beim Schliessen verloren.</p></div></div>`;
   const notice = ui.notice
     ? `<div class="success-banner">${icon("check", 15)}<span>${esc(ui.notice)}</span></div>`
     : "";
-  view.innerHTML = storageWarning + notice + renderPage(route) + renderFooter();
+  view.innerHTML = recoveryWarning + storageWarning + notice + renderPage(route) + renderFooter();
   ui.renderedRoute = routeKey;
   ui.notice = null;
   restoreFocus(focus);
@@ -694,6 +724,7 @@ function render() {
 }
 
 function updateEvaluationUI(projectId) {
+  if (!isKnownProject(projectId)) return;
   const { assessment, goals, evaluation } = assessmentFor(projectId);
 
   document.querySelectorAll("[data-goal-score]").forEach((element) => {
@@ -717,7 +748,7 @@ function updateEvaluationUI(projectId) {
   }
 
   const stepper = document.getElementById("stepper");
-  if (stepper && PROJECT_BY_ID[projectId]) {
+  if (stepper && isKnownProject(projectId)) {
     stepper.outerHTML = stepperHTML(
       PROJECT_BY_ID[projectId],
       assessment,

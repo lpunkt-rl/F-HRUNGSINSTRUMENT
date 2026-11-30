@@ -3028,6 +3028,7 @@ const APP_VERSION = "1.1";
 const BACKUP_FORMAT = "smw-fi-backup";
 const BACKUP_VERSION = 1;
 let storageAvailable = true;
+let storageRecovery = false;
 
 const BASE_GOALS = GOALS.map((goal) => ({
   ...goal,
@@ -3335,15 +3336,15 @@ function snapshotGoalScores(decision) {
   if (!decision || !Array.isArray(decision.goals) || !decision.scores) return [];
   return decision.goals
     .map((goalId) => {
+      if (!isKnownGoal(goalId)) return null;
       const goal = GOAL_BY_ID[goalId];
-      if (!goal) return null;
       // Dieselbe Normalisierung wie bei der Live-Bewertung: offene Gewichte
       // teilen sich den verbleibenden Anteil, damit Archivdetails und
       // archivierte Säulenwerte übereinstimmen.
       const criteria = goal.criteria.map((criterion) => ({
         ...criterion,
         weight:
-          decision.weights && criterion.id in decision.weights
+          decision.weights && hasOwn(decision.weights, criterion.id)
             ? decision.weights[criterion.id]
             : criterion.weight,
       }));
@@ -3466,14 +3467,17 @@ function loadState() {
   }
   if (!raw) return null;
   try {
-    return normalizeState(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    if (!isValidBackupState(parsed)) {
+      storageRecovery = true;
+      return null;
+    }
+    return normalizeState(parsed);
   } catch (error) {
+    storageRecovery = true;
     return null;
   }
 }
-
-let state = loadState() || seedState();
-let ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
 
 function save() {
   try {
@@ -3488,23 +3492,55 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+function isKnownGoal(goalId) {
+  return typeof goalId === "string" && hasOwn(GOAL_BY_ID, goalId);
+}
+
+function isKnownProject(projectId) {
+  return typeof projectId === "string" && hasOwn(PROJECT_BY_ID, projectId);
+}
+
+const SAFE_ID = /^[A-Za-z0-9-]+$/;
+const ASSESSMENT_STATUSES = new Set(["Entwurf", "Entschieden"]);
+const DECISION_TENDENCIES = new Set(["Durchführen", "Überarbeiten", "Nicht weiterverfolgen"]);
+
+function isDateString(value) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+function isScore(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 5;
+}
+
+function isWeight(value) {
+  return value === null || (Number.isFinite(value) && value >= 0 && value <= 100);
+}
+
 function isValidBackupState(raw) {
   if (!isPlainObject(raw) || raw.v !== 1) return false;
-  if (
-    !isPlainObject(raw.weights) ||
-    !Object.values(raw.weights).every((value) => value === null || Number.isFinite(value))
-  ) {
+  if (raw.weightsUpdated !== null && !isDateString(raw.weightsUpdated)) return false;
+  if (!isPlainObject(raw.weights) || !Object.values(raw.weights).every(isWeight)) {
     return false;
   }
   if (!isPlainObject(raw.assessments)) return false;
-  const assessmentsValid = Object.values(raw.assessments).every(
-    (assessment) =>
+  const assessmentsValid = Object.entries(raw.assessments).every(
+    ([projectId, assessment]) =>
       isPlainObject(assessment) &&
+      isKnownProject(projectId) &&
+      assessment.projectId === projectId &&
+      typeof assessment.projectId === "string" &&
+      SAFE_ID.test(assessment.projectId) &&
+      isKnownProject(assessment.projectId) &&
       Array.isArray(assessment.goals) &&
-      assessment.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      assessment.goals.every(isKnownGoal) &&
       isPlainObject(assessment.scores) &&
-      Object.values(assessment.scores).every(Number.isFinite) &&
-      typeof assessment.status === "string",
+      Object.values(assessment.scores).every(isScore) &&
+      ASSESSMENT_STATUSES.has(assessment.status) &&
+      isDateString(assessment.updated),
   );
   if (!assessmentsValid) return false;
   if (!Array.isArray(raw.decisions)) return false;
@@ -3512,20 +3548,29 @@ function isValidBackupState(raw) {
     (decision) =>
       isPlainObject(decision) &&
       typeof decision.id === "string" &&
+      SAFE_ID.test(decision.id) &&
       typeof decision.projectId === "string" &&
+      SAFE_ID.test(decision.projectId) &&
+      isKnownProject(decision.projectId) &&
       typeof decision.projectTitle === "string" &&
-      typeof decision.date === "string" &&
-      Number.isFinite(decision.score) &&
+      isDateString(decision.date) &&
+      isScore(decision.score) &&
+      isPlainObject(decision.pillars) &&
+      Object.values(decision.pillars).every((value) => value === null || isScore(value)) &&
       Array.isArray(decision.goals) &&
-      decision.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      decision.goals.every(isKnownGoal) &&
       isPlainObject(decision.scores) &&
-      Object.values(decision.scores).every(Number.isFinite) &&
+      Object.values(decision.scores).every(isScore) &&
       isPlainObject(decision.weights) &&
-      Object.values(decision.weights).every((value) => value === null || Number.isFinite(value)) &&
-      typeof decision.tendency === "string" &&
-      typeof decision.rationale === "string",
+      Object.values(decision.weights).every(isWeight) &&
+      DECISION_TENDENCIES.has(decision.tendency) &&
+      typeof decision.rationale === "string" &&
+      typeof decision.by === "string",
   );
 }
+
+let state = loadState() || seedState();
+let ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
 
 function createBackup() {
   return {
@@ -3570,16 +3615,15 @@ function parseBackup(text) {
 }
 
 function weightedGoal(goalId) {
+  if (!isKnownGoal(goalId)) return null;
   const goal = GOAL_BY_ID[goalId];
-  if (!goal) return null;
   return {
     ...goal,
     criteria: goal.criteria.map((criterion) => ({
       ...criterion,
-      weight:
-        criterion.id in state.weights
-          ? state.weights[criterion.id]
-          : criterion.weight,
+      weight: hasOwn(state.weights, criterion.id)
+        ? state.weights[criterion.id]
+        : criterion.weight,
     })),
   };
 }
@@ -3589,19 +3633,19 @@ function weightedGoals() {
 }
 
 function getAssessment(projectId) {
-  return (
-    state.assessments[projectId] || {
-      projectId,
-      goals: [],
-      scores: {},
-      status: "Entwurf",
-      updated: nowISO(),
-    }
-  );
+  if (hasOwn(state.assessments, projectId)) return state.assessments[projectId];
+  return {
+    projectId,
+    goals: [],
+    scores: {},
+    status: "Entwurf",
+    updated: nowISO(),
+  };
 }
 
 function ensureAssessment(projectId) {
-  if (!state.assessments[projectId]) {
+  if (!isKnownProject(projectId)) return getAssessment(projectId);
+  if (!hasOwn(state.assessments, projectId)) {
     state.assessments[projectId] = {
       projectId,
       goals: [],
@@ -3659,8 +3703,8 @@ function setWeight(criterionId, raw) {
 }
 
 function resetGoalWeights(goalId) {
+  if (!isKnownGoal(goalId)) return;
   const goal = GOAL_BY_ID[goalId];
-  if (!goal) return;
   goal.criteria.forEach((criterion) => {
     state.weights[criterion.id] = criterion.weight;
   });
@@ -3679,7 +3723,7 @@ function openWeightTotal() {
 
 function assessmentSuspended(assessment) {
   return assessment.goals.some((goalId) => {
-    if (!GOAL_BY_ID[goalId]) return false;
+    if (!isKnownGoal(goalId)) return false;
     return goalWeightInfo(weightedGoal(goalId)).invalid;
   });
 }
@@ -3748,6 +3792,7 @@ function assessmentFor(projectId) {
 }
 
 function saveDecision(projectId, tendency, rationale) {
+  if (!isKnownProject(projectId)) return false;
   const { assessment, goals, evaluation } = assessmentFor(projectId);
   if (!evaluation.complete || evaluation.total === null || evaluation.invalidWeights) {
     return false;
@@ -3954,7 +3999,7 @@ function tendencyBadge(tendency) {
       : tendency === "Überarbeiten"
         ? "!"
         : "×";
-  return `<span class="badge badge--${TENDENCY_TONE[tendency]}">${mark} ${tendency}</span>`;
+  return `<span class="badge badge--${TENDENCY_TONE[tendency]}">${mark} ${esc(tendency)}</span>`;
 }
 
 function pillarTag(pillarId) {
@@ -4688,7 +4733,7 @@ function renderProjekte() {
               <td><a class="table-link" href="#/bewertung/${project.id}">${project.title}</a><span class="table-sub">${project.id}</span></td>
               <td class="table-muted">${project.category}</td>
               <td>${statusBadge(project.status)}</td>
-              <td>${!evaluation ? '<span class="table-muted">Nicht bewertet</span>' : evaluation.invalidWeights ? `<span class="evaluation-cell">${badge("Gewichtung prüfen", "red")}</span>` : evaluation.total !== null ? `<span class="evaluation-cell"><strong>${n1(evaluation.total)}</strong>${badge(state.assessments[project.id].status, state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}</span>` : '<span class="table-muted">Nicht bewertet</span>'}</td>
+              <td>${!evaluation ? '<span class="table-muted">Nicht bewertet</span>' : evaluation.invalidWeights ? `<span class="evaluation-cell">${badge("Gewichtung prüfen", "red")}</span>` : evaluation.total !== null ? `<span class="evaluation-cell"><strong>${n1(evaluation.total)}</strong>${badge(esc(state.assessments[project.id].status), state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}</span>` : '<span class="table-muted">Nicht bewertet</span>'}</td>
               <td class="num">${chf(project.budget)}</td>
               <td class="table-muted">${project.milestone}</td>
               <td class="table-muted">${project.deadline ? dateShort(project.deadline) : "–"}</td>
@@ -4706,7 +4751,7 @@ function renderProjekte() {
 /* Bewertung, Entscheide, weitere Seiten, Routing und Ereignisse. */
 
 function renderBewertung(projectId) {
-  const project = projectId ? PROJECT_BY_ID[projectId] : null;
+  const project = isKnownProject(projectId) ? PROJECT_BY_ID[projectId] : null;
   if (!project) return renderBewertungPicker(Boolean(projectId));
   return renderEvaluator(project);
 }
@@ -4757,7 +4802,7 @@ function renderBewertungPicker(notFound) {
             : evaluation.invalidWeights
               ? badge("Gewichtung prüfen", "red")
               : evaluation.total !== null
-                ? `<strong>${n1(evaluation.total)}</strong><span>/ 5.0</span>${badge(state.assessments[project.id].status, state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}`
+                ? `<strong>${n1(evaluation.total)}</strong><span>/ 5.0</span>${badge(esc(state.assessments[project.id].status), state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}`
                 : '<span class="hint">Noch nicht bewertet</span>'
         }</span>
         <span class="picker-arrow">${icon("chevronRight", 15)}</span>
@@ -4963,7 +5008,7 @@ function summaryInner(projectId, assessment, goals, evaluation) {
   return `
     <div class="card-head">
       <div><h2 class="card-title">Auswertung</h2></div>
-      ${badge(assessment.status, assessment.status === "Entschieden" ? "green" : "neutral")}
+      ${badge(esc(assessment.status), assessment.status === "Entschieden" ? "green" : "neutral")}
     </div>
     ${pillarScores(evaluation)}
     <div class="eval-total"><span>Gesamtbewertung</span><div><strong>${evaluation.total === null ? "–" : n1(evaluation.total)}</strong><span>/ 5.0</span></div></div>
@@ -4984,6 +5029,7 @@ function summaryInner(projectId, assessment, goals, evaluation) {
 }
 
 function openDecisionDialog(projectId) {
+  if (!isKnownProject(projectId)) return;
   const { assessment, evaluation } = assessmentFor(projectId);
   const dialog = document.getElementById("decision-dialog");
   const form = document.getElementById("decision-form");
@@ -5085,12 +5131,38 @@ function downloadBackup() {
 function importBackup(text) {
   const result = parseBackup(text);
   if (!result.ok) return result;
+  if (typeof window.confirm === "function") {
+    const confirmed = window.confirm(
+      "Der Import ersetzt alle aktuellen Bewertungen, Gewichte und Entscheide. Fortfahren?",
+    );
+    if (!confirmed) return { ok: false, error: "Import abgebrochen." };
+  }
+
+  const previous = state;
+  const previousRecovery = storageRecovery;
+  storageRecovery = false;
   state = result.state;
-  save();
   const message = `Daten importiert: ${Object.keys(state.assessments).length} Bewertungen, ${state.decisions.length} Entscheide.`;
   ui.notice = message;
+  try {
+    render();
+  } catch (error) {
+    state = previous;
+    storageRecovery = previousRecovery;
+    ui.notice = null;
+    save();
+    try {
+      render();
+    } catch (restoreError) {
+      /* Der vorherige Stand ist bereits wiederhergestellt. */
+    }
+    return {
+      ok: false,
+      error: "Der importierte Stand konnte nicht dargestellt werden. Der bisherige Stand bleibt erhalten.",
+    };
+  }
+  save();
   closeDataDialog();
-  render();
   return { ok: true, message };
 }
 
@@ -5140,8 +5212,8 @@ function renderEntscheide() {
             );
             const archivedGoals = snapshotGoalScores(decision);
             return `<article class="card decision-card">
-              <div class="decision-head"><span class="decision-date">${dateLong(decision.date)} · archiviert</span>${badge(decision.id, "neutral")}</div>
-              <div class="decision-title"><h2>${decision.projectTitle}</h2><span class="decision-score">${n1(decision.score)}<small>/ 5.0</small></span></div>
+              <div class="decision-head"><span class="decision-date">${dateLong(decision.date)} · archiviert</span>${badge(esc(decision.id), "neutral")}</div>
+              <div class="decision-title"><h2>${esc(decision.projectTitle)}</h2><span class="decision-score">${n1(decision.score)}<small>/ 5.0</small></span></div>
               <div class="decision-badges">${tendencyBadge(decision.tendency)}${decision.provisional ? badge("Gewichtung provisorisch", "amber") : ""}${drift.stale ? badge("Bewertung abweichend", "amber") : ""}</div>
               <p class="decision-rationale">${esc(decision.rationale)}</p>
               <div class="decision-pillars">${PILLAR_ORDER.filter((pillar) => decision.pillars[pillar] !== undefined && decision.pillars[pillar] !== null)
@@ -5154,7 +5226,7 @@ function renderEntscheide() {
                   (goal) => `<li><span class="mono">${goal.id}</span><span>${goal.title}</span><strong>${goal.score === null ? "–" : n2(goal.score)}</strong></li>`,
                 )
                 .join("")}</ul><p class="hint">Berechnet aus den beim Entscheid gespeicherten Bewertungen und Gewichten; Werte auf zwei Dezimalstellen gerundet.</p></details>` : ""}
-              <div class="decision-foot"><span>${decision.goals ? `${decision.goals.length} Ziele · ` : ""}Dokumentiert durch ${decision.by}</span><a href="#/bewertung/${decision.projectId}" title="Öffnet die aktuelle Bewertung, nicht den archivierten Stand">Aktuelle Bewertung ${icon("arrowRight", 12)}</a></div>
+              <div class="decision-foot"><span>${decision.goals ? `${decision.goals.length} Ziele · ` : ""}Dokumentiert durch ${esc(decision.by)}</span><a href="#/bewertung/${esc(decision.projectId)}" title="Öffnet die aktuelle Bewertung, nicht den archivierten Stand">Aktuelle Bewertung ${icon("arrowRight", 12)}</a></div>
             </article>`;
           })
           .join("")}</div>`
@@ -5381,13 +5453,16 @@ function render() {
   const focus =
     sameRoute && active && view.contains(active) ? focusDescriptor(active) : null;
   updateChrome(route);
+  const recoveryWarning = storageRecovery
+    ? `<div class="callout storage-warning">${icon("info", 18)}<div><strong>Gespeicherter Stand nicht geladen</strong><p>Der lokale Stand war ungültig oder beschädigt. Die App zeigt den Ausgangszustand. Importiere eine Sicherung, um deine Daten wiederherzustellen.</p></div></div>`
+    : "";
   const storageWarning = storageAvailable
     ? ""
     : `<div class="callout storage-warning">${icon("info", 18)}<div><strong>Lokales Speichern ist blockiert</strong><p>Der Browser erlaubt keinen Zugriff auf den lokalen Speicher. Änderungen bleiben nur in dieser Sitzung erhalten und gehen beim Schliessen verloren.</p></div></div>`;
   const notice = ui.notice
     ? `<div class="success-banner">${icon("check", 15)}<span>${esc(ui.notice)}</span></div>`
     : "";
-  view.innerHTML = storageWarning + notice + renderPage(route) + renderFooter();
+  view.innerHTML = recoveryWarning + storageWarning + notice + renderPage(route) + renderFooter();
   ui.renderedRoute = routeKey;
   ui.notice = null;
   restoreFocus(focus);
@@ -5399,6 +5474,7 @@ function render() {
 }
 
 function updateEvaluationUI(projectId) {
+  if (!isKnownProject(projectId)) return;
   const { assessment, goals, evaluation } = assessmentFor(projectId);
 
   document.querySelectorAll("[data-goal-score]").forEach((element) => {
@@ -5422,7 +5498,7 @@ function updateEvaluationUI(projectId) {
   }
 
   const stepper = document.getElementById("stepper");
-  if (stepper && PROJECT_BY_ID[projectId]) {
+  if (stepper && isKnownProject(projectId)) {
     stepper.outerHTML = stepperHTML(
       PROJECT_BY_ID[projectId],
       assessment,

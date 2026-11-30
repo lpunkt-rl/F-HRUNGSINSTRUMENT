@@ -5,6 +5,7 @@ const APP_VERSION = "1.1";
 const BACKUP_FORMAT = "smw-fi-backup";
 const BACKUP_VERSION = 1;
 let storageAvailable = true;
+let storageRecovery = false;
 
 const BASE_GOALS = GOALS.map((goal) => ({
   ...goal,
@@ -312,15 +313,15 @@ function snapshotGoalScores(decision) {
   if (!decision || !Array.isArray(decision.goals) || !decision.scores) return [];
   return decision.goals
     .map((goalId) => {
+      if (!isKnownGoal(goalId)) return null;
       const goal = GOAL_BY_ID[goalId];
-      if (!goal) return null;
       // Dieselbe Normalisierung wie bei der Live-Bewertung: offene Gewichte
       // teilen sich den verbleibenden Anteil, damit Archivdetails und
       // archivierte Säulenwerte übereinstimmen.
       const criteria = goal.criteria.map((criterion) => ({
         ...criterion,
         weight:
-          decision.weights && criterion.id in decision.weights
+          decision.weights && hasOwn(decision.weights, criterion.id)
             ? decision.weights[criterion.id]
             : criterion.weight,
       }));
@@ -443,14 +444,17 @@ function loadState() {
   }
   if (!raw) return null;
   try {
-    return normalizeState(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    if (!isValidBackupState(parsed)) {
+      storageRecovery = true;
+      return null;
+    }
+    return normalizeState(parsed);
   } catch (error) {
+    storageRecovery = true;
     return null;
   }
 }
-
-let state = loadState() || seedState();
-let ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
 
 function save() {
   try {
@@ -465,23 +469,55 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+function isKnownGoal(goalId) {
+  return typeof goalId === "string" && hasOwn(GOAL_BY_ID, goalId);
+}
+
+function isKnownProject(projectId) {
+  return typeof projectId === "string" && hasOwn(PROJECT_BY_ID, projectId);
+}
+
+const SAFE_ID = /^[A-Za-z0-9-]+$/;
+const ASSESSMENT_STATUSES = new Set(["Entwurf", "Entschieden"]);
+const DECISION_TENDENCIES = new Set(["Durchführen", "Überarbeiten", "Nicht weiterverfolgen"]);
+
+function isDateString(value) {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+function isScore(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 5;
+}
+
+function isWeight(value) {
+  return value === null || (Number.isFinite(value) && value >= 0 && value <= 100);
+}
+
 function isValidBackupState(raw) {
   if (!isPlainObject(raw) || raw.v !== 1) return false;
-  if (
-    !isPlainObject(raw.weights) ||
-    !Object.values(raw.weights).every((value) => value === null || Number.isFinite(value))
-  ) {
+  if (raw.weightsUpdated !== null && !isDateString(raw.weightsUpdated)) return false;
+  if (!isPlainObject(raw.weights) || !Object.values(raw.weights).every(isWeight)) {
     return false;
   }
   if (!isPlainObject(raw.assessments)) return false;
-  const assessmentsValid = Object.values(raw.assessments).every(
-    (assessment) =>
+  const assessmentsValid = Object.entries(raw.assessments).every(
+    ([projectId, assessment]) =>
       isPlainObject(assessment) &&
+      isKnownProject(projectId) &&
+      assessment.projectId === projectId &&
+      typeof assessment.projectId === "string" &&
+      SAFE_ID.test(assessment.projectId) &&
+      isKnownProject(assessment.projectId) &&
       Array.isArray(assessment.goals) &&
-      assessment.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      assessment.goals.every(isKnownGoal) &&
       isPlainObject(assessment.scores) &&
-      Object.values(assessment.scores).every(Number.isFinite) &&
-      typeof assessment.status === "string",
+      Object.values(assessment.scores).every(isScore) &&
+      ASSESSMENT_STATUSES.has(assessment.status) &&
+      isDateString(assessment.updated),
   );
   if (!assessmentsValid) return false;
   if (!Array.isArray(raw.decisions)) return false;
@@ -489,20 +525,29 @@ function isValidBackupState(raw) {
     (decision) =>
       isPlainObject(decision) &&
       typeof decision.id === "string" &&
+      SAFE_ID.test(decision.id) &&
       typeof decision.projectId === "string" &&
+      SAFE_ID.test(decision.projectId) &&
+      isKnownProject(decision.projectId) &&
       typeof decision.projectTitle === "string" &&
-      typeof decision.date === "string" &&
-      Number.isFinite(decision.score) &&
+      isDateString(decision.date) &&
+      isScore(decision.score) &&
+      isPlainObject(decision.pillars) &&
+      Object.values(decision.pillars).every((value) => value === null || isScore(value)) &&
       Array.isArray(decision.goals) &&
-      decision.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      decision.goals.every(isKnownGoal) &&
       isPlainObject(decision.scores) &&
-      Object.values(decision.scores).every(Number.isFinite) &&
+      Object.values(decision.scores).every(isScore) &&
       isPlainObject(decision.weights) &&
-      Object.values(decision.weights).every((value) => value === null || Number.isFinite(value)) &&
-      typeof decision.tendency === "string" &&
-      typeof decision.rationale === "string",
+      Object.values(decision.weights).every(isWeight) &&
+      DECISION_TENDENCIES.has(decision.tendency) &&
+      typeof decision.rationale === "string" &&
+      typeof decision.by === "string",
   );
 }
+
+let state = loadState() || seedState();
+let ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
 
 function createBackup() {
   return {
@@ -547,16 +592,15 @@ function parseBackup(text) {
 }
 
 function weightedGoal(goalId) {
+  if (!isKnownGoal(goalId)) return null;
   const goal = GOAL_BY_ID[goalId];
-  if (!goal) return null;
   return {
     ...goal,
     criteria: goal.criteria.map((criterion) => ({
       ...criterion,
-      weight:
-        criterion.id in state.weights
-          ? state.weights[criterion.id]
-          : criterion.weight,
+      weight: hasOwn(state.weights, criterion.id)
+        ? state.weights[criterion.id]
+        : criterion.weight,
     })),
   };
 }
@@ -566,19 +610,19 @@ function weightedGoals() {
 }
 
 function getAssessment(projectId) {
-  return (
-    state.assessments[projectId] || {
-      projectId,
-      goals: [],
-      scores: {},
-      status: "Entwurf",
-      updated: nowISO(),
-    }
-  );
+  if (hasOwn(state.assessments, projectId)) return state.assessments[projectId];
+  return {
+    projectId,
+    goals: [],
+    scores: {},
+    status: "Entwurf",
+    updated: nowISO(),
+  };
 }
 
 function ensureAssessment(projectId) {
-  if (!state.assessments[projectId]) {
+  if (!isKnownProject(projectId)) return getAssessment(projectId);
+  if (!hasOwn(state.assessments, projectId)) {
     state.assessments[projectId] = {
       projectId,
       goals: [],
@@ -636,8 +680,8 @@ function setWeight(criterionId, raw) {
 }
 
 function resetGoalWeights(goalId) {
+  if (!isKnownGoal(goalId)) return;
   const goal = GOAL_BY_ID[goalId];
-  if (!goal) return;
   goal.criteria.forEach((criterion) => {
     state.weights[criterion.id] = criterion.weight;
   });
@@ -656,7 +700,7 @@ function openWeightTotal() {
 
 function assessmentSuspended(assessment) {
   return assessment.goals.some((goalId) => {
-    if (!GOAL_BY_ID[goalId]) return false;
+    if (!isKnownGoal(goalId)) return false;
     return goalWeightInfo(weightedGoal(goalId)).invalid;
   });
 }
@@ -725,6 +769,7 @@ function assessmentFor(projectId) {
 }
 
 function saveDecision(projectId, tendency, rationale) {
+  if (!isKnownProject(projectId)) return false;
   const { assessment, goals, evaluation } = assessmentFor(projectId);
   if (!evaluation.complete || evaluation.total === null || evaluation.invalidWeights) {
     return false;
@@ -931,7 +976,7 @@ function tendencyBadge(tendency) {
       : tendency === "Überarbeiten"
         ? "!"
         : "×";
-  return `<span class="badge badge--${TENDENCY_TONE[tendency]}">${mark} ${tendency}</span>`;
+  return `<span class="badge badge--${TENDENCY_TONE[tendency]}">${mark} ${esc(tendency)}</span>`;
 }
 
 function pillarTag(pillarId) {

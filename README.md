@@ -28,9 +28,12 @@ Das Format ist versioniert:
 - `exportedAt`: Zeitstempel
 - `state`: Gewichte, Bewertungen und Entscheide
 
-Importiert werden nur Dateien mit passendem Format und unterstützter Version.
-Beschädigte oder unvollständige Daten werden abgelehnt. Die Datei bleibt lokal; es
-werden keine Daten an einen Server gesendet.
+Importiert werden nur Dateien mit passendem Format, unterstützter Version,
+plausiblen Datumsangaben und gültigen Wertebereichen. Beschädigte oder
+unvollständige Daten werden abgelehnt; vor dem Ersetzen fragt der Import nach.
+Die Datei bleibt lokal; es werden keine Daten an einen Server gesendet. Ein
+ungültiger lokaler Stand wird beim Start nicht geladen; die App weist darauf hin
+und zeigt den Ausgangszustand, bis eine Sicherung importiert wird.
 
 ## Weiterarbeiten
 

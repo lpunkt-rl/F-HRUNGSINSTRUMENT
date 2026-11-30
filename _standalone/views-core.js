@@ -673,7 +673,7 @@ function renderProjekte() {
               <td><a class="table-link" href="#/bewertung/${project.id}">${project.title}</a><span class="table-sub">${project.id}</span></td>
               <td class="table-muted">${project.category}</td>
               <td>${statusBadge(project.status)}</td>
-              <td>${!evaluation ? '<span class="table-muted">Nicht bewertet</span>' : evaluation.invalidWeights ? `<span class="evaluation-cell">${badge("Gewichtung prüfen", "red")}</span>` : evaluation.total !== null ? `<span class="evaluation-cell"><strong>${n1(evaluation.total)}</strong>${badge(state.assessments[project.id].status, state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}</span>` : '<span class="table-muted">Nicht bewertet</span>'}</td>
+              <td>${!evaluation ? '<span class="table-muted">Nicht bewertet</span>' : evaluation.invalidWeights ? `<span class="evaluation-cell">${badge("Gewichtung prüfen", "red")}</span>` : evaluation.total !== null ? `<span class="evaluation-cell"><strong>${n1(evaluation.total)}</strong>${badge(esc(state.assessments[project.id].status), state.assessments[project.id].status === "Entschieden" ? "green" : "neutral")}</span>` : '<span class="table-muted">Nicht bewertet</span>'}</td>
               <td class="num">${chf(project.budget)}</td>
               <td class="table-muted">${project.milestone}</td>
               <td class="table-muted">${project.deadline ? dateShort(project.deadline) : "–"}</td>
