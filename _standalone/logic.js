@@ -1,7 +1,9 @@
 /* Logik, Berechnung, Zustand und UI-Bausteine. */
 
 const STORAGE_KEY = "smw-fi-html-v1";
-const APP_VERSION = "1.0";
+const APP_VERSION = "1.1";
+const BACKUP_FORMAT = "smw-fi-backup";
+const BACKUP_VERSION = 1;
 let storageAvailable = true;
 
 const BASE_GOALS = GOALS.map((goal) => ({
@@ -412,6 +414,25 @@ function seedState() {
   };
 }
 
+function normalizeState(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.v !== 1) {
+    return null;
+  }
+  if (!parsed.weights || typeof parsed.weights !== "object" || Array.isArray(parsed.weights)) {
+    return null;
+  }
+  if (!parsed.assessments || typeof parsed.assessments !== "object" || Array.isArray(parsed.assessments)) {
+    return null;
+  }
+  return {
+    v: 1,
+    weights: Object.assign(initialWeights(), parsed.weights),
+    weightsUpdated: typeof parsed.weightsUpdated === "string" ? parsed.weightsUpdated : null,
+    assessments: parsed.assessments,
+    decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+  };
+}
+
 function loadState() {
   let raw;
   try {
@@ -422,24 +443,14 @@ function loadState() {
   }
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== 1 || !parsed.weights || !parsed.assessments) {
-      return null;
-    }
-    return {
-      v: 1,
-      weights: Object.assign(initialWeights(), parsed.weights),
-      weightsUpdated: parsed.weightsUpdated || null,
-      assessments: parsed.assessments,
-      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
-    };
+    return normalizeState(JSON.parse(raw));
   } catch (error) {
     return null;
   }
 }
 
 let state = loadState() || seedState();
-let ui = { pillar: "alle", status: "alle", flash: null, menuOpen: false };
+let ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
 
 function save() {
   try {
@@ -448,6 +459,91 @@ function save() {
   } catch (error) {
     storageAvailable = false;
   }
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isValidBackupState(raw) {
+  if (!isPlainObject(raw) || raw.v !== 1) return false;
+  if (
+    !isPlainObject(raw.weights) ||
+    !Object.values(raw.weights).every((value) => value === null || Number.isFinite(value))
+  ) {
+    return false;
+  }
+  if (!isPlainObject(raw.assessments)) return false;
+  const assessmentsValid = Object.values(raw.assessments).every(
+    (assessment) =>
+      isPlainObject(assessment) &&
+      Array.isArray(assessment.goals) &&
+      assessment.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      isPlainObject(assessment.scores) &&
+      Object.values(assessment.scores).every(Number.isFinite) &&
+      typeof assessment.status === "string",
+  );
+  if (!assessmentsValid) return false;
+  if (!Array.isArray(raw.decisions)) return false;
+  return raw.decisions.every(
+    (decision) =>
+      isPlainObject(decision) &&
+      typeof decision.id === "string" &&
+      typeof decision.projectId === "string" &&
+      typeof decision.projectTitle === "string" &&
+      typeof decision.date === "string" &&
+      Number.isFinite(decision.score) &&
+      Array.isArray(decision.goals) &&
+      decision.goals.every((goalId) => Boolean(GOAL_BY_ID[goalId])) &&
+      isPlainObject(decision.scores) &&
+      Object.values(decision.scores).every(Number.isFinite) &&
+      isPlainObject(decision.weights) &&
+      Object.values(decision.weights).every((value) => value === null || Number.isFinite(value)) &&
+      typeof decision.tendency === "string" &&
+      typeof decision.rationale === "string",
+  );
+}
+
+function createBackup() {
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    appVersion: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    state: JSON.parse(JSON.stringify(state)),
+  };
+}
+
+function backupJson() {
+  return JSON.stringify(createBackup(), null, 2);
+}
+
+function parseBackup(text) {
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch (error) {
+    return { ok: false, error: "Die Datei ist kein gültiges JSON." };
+  }
+  if (!isPlainObject(payload) || payload.format !== BACKUP_FORMAT) {
+    return { ok: false, error: "Das ist keine Sicherungsdatei des Führungsinstruments." };
+  }
+  if (payload.version !== BACKUP_VERSION) {
+    const version = typeof payload.version === "number" ? payload.version : "unbekannt";
+    return {
+      ok: false,
+      error: `Nicht unterstützte Sicherungsversion ${version}. Unterstützt wird Version ${BACKUP_VERSION}.`,
+    };
+  }
+  if (!isValidBackupState(payload.state)) {
+    return { ok: false, error: "Der Datenstand ist unvollständig oder beschädigt." };
+  }
+  return {
+    ok: true,
+    state: normalizeState(payload.state),
+    appVersion: payload.appVersion,
+    exportedAt: payload.exportedAt,
+  };
 }
 
 function weightedGoal(goalId) {

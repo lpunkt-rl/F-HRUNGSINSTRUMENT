@@ -23,18 +23,19 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+          cache: "npm"
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
 
       - name: HTML bauen
-        run: python _standalone/build.py
+        run: npm run build
 
       - name: Build-Artefakt ist aktuell
         run: git diff --exit-code -- Fuehrungsinstrument.html
 
-      - name: Testabhängigkeit installieren
-        run: npm install --prefix .ci --no-save --package-lock=false jsdom@29
-
       - name: Tests ausführen
-        run: JSDOM_PATH="$PWD/.ci/node_modules/jsdom" node _standalone/test-dom.cjs
+        run: npm test
 
       - name: Keine echten E-Mail-Adressen
-        run: python _standalone/check-privacy.py
+        run: npm run check:privacy

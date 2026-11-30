@@ -1,25 +1,18 @@
 {
   "name": "fuehrungsinstrument-stadtmusik-winterthur",
   "private": true,
-  "version": "1.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+  "version": "1.1.0",
+  "description": "Eigenständige HTML-Fassung des Führungsinstruments Stadtmusik Winterthur",
+  "engines": {
+    "node": ">=20"
   },
-  "dependencies": {
-    "@fontsource-variable/inter": "^5.2.5",
-    "lucide-react": "^0.468.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+  "scripts": {
+    "build": "python _standalone/build.py",
+    "test": "node _standalone/test-dom.cjs",
+    "check:privacy": "python _standalone/check-privacy.py",
+    "check": "npm run build && npm test && npm run check:privacy"
   },
   "devDependencies": {
-    "@types/react": "^19.1.0",
-    "@types/react-dom": "^19.1.0",
-    "@vitejs/plugin-react": "^4.4.1",
-    "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "jsdom": "29.1.1"
   }
 }

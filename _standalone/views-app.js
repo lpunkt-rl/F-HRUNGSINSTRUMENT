@@ -324,6 +324,82 @@ function closeDecisionDialog() {
   }
 }
 
+function setDataStatus(message, isError) {
+  const status = document.getElementById("data-status");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("is-error", Boolean(isError));
+  status.classList.toggle("is-ok", Boolean(message) && !isError);
+}
+
+function openDataDialog() {
+  const dialog = document.getElementById("data-dialog");
+  if (!dialog) return;
+  setDataStatus("");
+  if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+}
+
+function closeDataDialog() {
+  const dialog = document.getElementById("data-dialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function") {
+    dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+  }
+}
+
+function downloadBackup() {
+  const filename = `fuehrungsinstrument-${new Date().toISOString().slice(0, 10)}.json`;
+  const json = backupJson();
+  const link = document.createElement("a");
+  link.download = filename;
+  link.rel = "noopener";
+  if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    if (typeof URL.revokeObjectURL === "function") {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } else {
+    link.href = `data:application/json;charset=utf-8,${encodeURIComponent(json)}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  setDataStatus(`Sicherung erstellt: ${filename}`, false);
+}
+
+function importBackup(text) {
+  const result = parseBackup(text);
+  if (!result.ok) return result;
+  state = result.state;
+  save();
+  const message = `Daten importiert: ${Object.keys(state.assessments).length} Bewertungen, ${state.decisions.length} Entscheide.`;
+  ui.notice = message;
+  closeDataDialog();
+  render();
+  return { ok: true, message };
+}
+
+function readBackupFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const result = importBackup(String(reader.result || ""));
+    if (!result.ok) setDataStatus(result.error, true);
+  };
+  reader.onerror = () => setDataStatus("Die Datei konnte nicht gelesen werden.", true);
+  reader.readAsText(file);
+}
+
 /* Entscheide --------------------------------------------------------------- */
 function renderEntscheide() {
   const decisions = [...state.decisions].sort((a, b) => b.date.localeCompare(a.date));
@@ -501,7 +577,7 @@ function renderNotFound() {
 function renderFooter() {
   return `<footer class="page-foot">
     <span id="last-updated">Letzte Aktualisierung: ${dateStamp(lastUpdated())}</span>
-    <span>Version ${APP_VERSION} · Stadtmusik Winterthur · Demodaten · <button type="button" class="linkbtn" data-action="reset-demo">Demo zurücksetzen</button></span>
+    <span>Version ${APP_VERSION} · Stadtmusik Winterthur · Demodaten · <button type="button" class="linkbtn" data-action="open-data">Daten sichern</button> · <button type="button" class="linkbtn" data-action="reset-demo">Demo zurücksetzen</button></span>
   </footer>`;
 }
 
@@ -603,8 +679,12 @@ function render() {
   const storageWarning = storageAvailable
     ? ""
     : `<div class="callout storage-warning">${icon("info", 18)}<div><strong>Lokales Speichern ist blockiert</strong><p>Der Browser erlaubt keinen Zugriff auf den lokalen Speicher. Änderungen bleiben nur in dieser Sitzung erhalten und gehen beim Schliessen verloren.</p></div></div>`;
-  view.innerHTML = storageWarning + renderPage(route) + renderFooter();
+  const notice = ui.notice
+    ? `<div class="success-banner">${icon("check", 15)}<span>${esc(ui.notice)}</span></div>`
+    : "";
+  view.innerHTML = storageWarning + notice + renderPage(route) + renderFooter();
   ui.renderedRoute = routeKey;
+  ui.notice = null;
   restoreFocus(focus);
   if (ui.focusMain) {
     ui.focusMain = false;
@@ -718,6 +798,23 @@ function onClick(event) {
       closeDecisionDialog();
       return;
     }
+    if (action === "open-data") {
+      openDataDialog();
+      return;
+    }
+    if (action === "close-data") {
+      closeDataDialog();
+      return;
+    }
+    if (action === "export-data") {
+      downloadBackup();
+      return;
+    }
+    if (action === "choose-import") {
+      const input = document.getElementById("data-import");
+      if (input) input.click();
+      return;
+    }
     if (action === "reset-demo") {
       if (
         confirm(
@@ -726,7 +823,7 @@ function onClick(event) {
       ) {
         state = seedState();
         save();
-        ui = { pillar: "alle", status: "alle", flash: null, menuOpen: false };
+        ui = { pillar: "alle", status: "alle", flash: null, notice: null, menuOpen: false };
         render();
       }
       return;
@@ -757,6 +854,13 @@ function onClick(event) {
 }
 
 function onChange(event) {
+  if (event.target.id === "data-import") {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (file) readBackupFile(file);
+    return;
+  }
+
   const goalToggle = event.target.closest("[data-goal-toggle]");
   if (goalToggle) {
     toggleGoal(goalToggle.dataset.project, goalToggle.dataset.goal);
@@ -898,6 +1002,13 @@ function init() {
   if (dialog) {
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) closeDecisionDialog();
+    });
+  }
+
+  const dataDialog = document.getElementById("data-dialog");
+  if (dataDialog) {
+    dataDialog.addEventListener("click", (event) => {
+      if (event.target === dataDialog) closeDataDialog();
     });
   }
 

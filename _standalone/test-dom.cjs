@@ -475,6 +475,38 @@ function helpers(window) {
   await wait(40);
   ok(seventh.doc.activeElement && seventh.doc.activeElement.getAttribute("data-weight") === "ST-Z-FIN-02-1", "Fokus bleibt nach Gewichtsänderung im Feld");
 
+  /* Achter Durchlauf: versionierter Export/Import. */
+  const dom8 = makeDom();
+  const eighth = helpers(dom8.window);
+  await eighth.go("#/dashboard");
+  eighth.doc.querySelector('[data-action="open-data"]').click();
+  await wait(30);
+  ok(eighth.doc.getElementById("data-dialog").hasAttribute("open"), "Daten-Dialog öffnet sich");
+  ok(Boolean(eighth.doc.querySelector('[data-action="export-data"]')), "Export-Aktion vorhanden");
+  ok(Boolean(eighth.doc.getElementById("data-import")), "Import-Feld vorhanden");
+
+  const backup = dom8.window.createBackup();
+  ok(backup.format === "smw-fi-backup" && backup.version === 1, "Sicherung ist format- und versionsmarkiert");
+  ok(backup.appVersion === "1.1", "Sicherung enthält die App-Version");
+  ok(Boolean(backup.state.assessments["PR-2026-01"]) && backup.state.decisions.length === 4, "Sicherung enthält Bewertungen und Entscheide");
+
+  const roundtrip = dom8.window.parseBackup(dom8.window.backupJson());
+  ok(roundtrip.ok && roundtrip.state.decisions.length === 4, "Export lässt sich verlustfrei einlesen");
+  ok(!dom8.window.parseBackup("kein json").ok, "Ungültiges JSON wird abgelehnt");
+  ok(!dom8.window.parseBackup(JSON.stringify({ ...backup, format: "anderes-format" })).ok, "Fremdes Dateiformat wird abgelehnt");
+  ok(!dom8.window.parseBackup(JSON.stringify({ format: "smw-fi-backup", version: 2, state: backup.state })).ok, "Neuere Sicherungsversion wird abgelehnt");
+  const damaged = JSON.parse(JSON.stringify(backup));
+  damaged.state.assessments = null;
+  ok(!dom8.window.parseBackup(JSON.stringify(damaged)).ok, "Beschädigter Datenstand wird abgelehnt");
+
+  const imported = JSON.parse(JSON.stringify(backup));
+  imported.state.assessments["PR-2026-01"].status = "Entschieden";
+  const importResult = dom8.window.importBackup(JSON.stringify(imported));
+  ok(importResult.ok, "Gültige Sicherung wird importiert");
+  ok(eighth.text(".success-banner").includes("Daten importiert"), "Import wird sichtbar bestätigt");
+  const importedStored = JSON.parse(dom8.window.localStorage.getItem("smw-fi-html-v1"));
+  ok(importedStored.assessments["PR-2026-01"].status === "Entschieden", "Import ersetzt und speichert den Stand");
+
   if (errors.length > 0) {
     console.error("\nSeitenfehler:");
     errors.forEach((error) => console.error(" - " + error));
