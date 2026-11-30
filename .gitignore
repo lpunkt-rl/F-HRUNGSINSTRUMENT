@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+*.local
+*.log
+__pycache__/
+*.pyc
+.venv/
+_standalone/audit*.png
