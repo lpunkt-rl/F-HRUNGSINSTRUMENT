@@ -1,5 +1,6 @@
 /* DOM-Smoketest für die eigenständige HTML-Fassung. */
 const fs = require("fs");
+const { execFileSync } = require("child_process");
 /* Benötigt jsdom: `npm i -D jsdom` oder JSDOM_PATH auf eine bestehende Installation setzen. */
 let jsdom;
 try {
@@ -22,11 +23,15 @@ function ok(condition, message) {
   }
 }
 
-const OLD_CONTACT_DOMAIN = ["stadtmusik", "winterthur.ch"].join("-");
-ok(!html.includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in der HTML-Datei");
-ok(html.includes("@example.org"), "Demo-Kontaktadressen in der HTML-Datei");
-ok(!fs.readFileSync("_standalone/data.js", "utf8").includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in data.js");
-ok(!fs.readFileSync("src/data/seed.ts", "utf8").includes(OLD_CONTACT_DOMAIN), "keine echten Kontaktadressen in seed.ts");
+let privacyError = "";
+let privacyOk = true;
+try {
+  execFileSync("python", ["_standalone/check-privacy.py"], { encoding: "utf8", stdio: "pipe" });
+} catch (error) {
+  privacyOk = false;
+  privacyError = `${error.stdout || ""}${error.stderr || ""}`.trim();
+}
+ok(privacyOk, `keine echten E-Mail-Adressen im Repo${privacyOk ? "" : `: ${privacyError}`}`);
 
 function makeDom(seed) {
   const virtualConsole = new VirtualConsole();
@@ -219,7 +224,8 @@ function helpers(window) {
     contactMails.length === 6 &&
       contactMails.every((link) => {
         const href = link.getAttribute("href") || "";
-        return href.startsWith("mailto:") && href.includes("@example.org");
+        const address = href.replace(/^mailto:/, "");
+        return href.startsWith("mailto:") && /^[A-Za-z0-9._%+-]+@example\.org$/.test(address);
       }),
     "Kontaktkarten zeigen nur Demo-Adressen",
   );

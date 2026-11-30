@@ -21,6 +21,7 @@ Die Quellen liegen in `_standalone/`:
 - `build.py` baut daraus `Fuehrungsinstrument.html`
 - `fonts/` enthält Geist Sans, Geist Italic und Geist Mono als WOFF2 sowie die Lizenz
 - `test-dom.cjs` prüft die gebaute Datei mit jsdom
+- `check-privacy.py` prüft alle getrackten Textdateien auf echte E-Mail-Adressen
 
 Bauen:
 
@@ -45,7 +46,7 @@ Die Lizenz liegt in `_standalone/fonts/OFL.txt` und zusätzlich im Dokument selb
 GitHub Actions baut bei jedem Push `Fuehrungsinstrument.html` neu und führt die
 jsdom-Tests aus. Der Workflow liegt in `.github/workflows/build.yml`; er prüft
 auch, ob die committete HTML-Datei zum Build passt und keine echten
-Kontaktadressen enthält.
+E-Mail-Adressen enthält.
 
 ## React-Fassung
 

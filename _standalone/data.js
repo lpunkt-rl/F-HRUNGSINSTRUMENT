@@ -703,6 +703,7 @@ const NEXT_STEPS = [
   "PR-2026-05",
 ];
 
+// Demo-Kontakte: Adressen ausschliesslich @example.org (siehe check-privacy.py).
 const CONTACTS = [
   {
     role: "Präsidium",

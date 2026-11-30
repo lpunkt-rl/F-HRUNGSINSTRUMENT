@@ -403,6 +403,7 @@ export const seedDecisions: Decision[] = [
   ),
 ].sort((a, b) => b.date.localeCompare(a.date));
 
+// Demo-Kontakte: Adressen ausschliesslich @example.org (siehe check-privacy.py).
 export const contacts: Contact[] = [
   {
     id: "praesidium",
